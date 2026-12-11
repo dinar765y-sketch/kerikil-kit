@@ -1,0 +1,34 @@
+# Bootstrap: unpack kerikil-kit.zip (upload via GitHub web UI) ke root repo, commit semua
+# KECUALI file workflow (GitHub menolak push Actions yang membuat/mengubah workflow;
+# workflow ditambah manual via web UI). Jalankan sekali: Actions > "Unpack Kerikil".
+# PENTING: git reset workflow HARUS setelah git add -A, dan mencakup SEMUA .github/workflows/.
+name: Unpack Kerikil
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack zip
+        run: |
+          ls -la kerikil-kit.zip
+          unzip -o kerikil-kit.zip
+          rm kerikil-kit.zip
+          ls -la
+          test -f src/data/shotMeta.ts && echo "shotMeta OK" || (echo "shotMeta MISSING"; exit 1)
+          test -f public/audio/narasi.mp3 && echo "narasi OK" || (echo "narasi MISSING"; exit 1)
+          grep -n "voiceover" src/config.ts
+      - name: Commit unpacked tree (never workflow files)
+        run: |
+          git config user.name "kerikil-kit-upload"
+          git config user.email "upload@local"
+          git add -A
+          git reset -q -- .github/workflows/
+          git checkout -- .github/workflows/ 2>/dev/null || true
+          git status --short | head -100
+          git commit -m "Kerikil KIT (RelKerikil)" || echo "nothing to commit"
+          git push

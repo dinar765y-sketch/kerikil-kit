@@ -1,0 +1,28 @@
+{
+  "name": "rel-kerikil",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Video 3D stickman 9:16 1080p: Kenapa Rel Kereta Dialasi Batu Kerikil? (Remotion + Three.js)",
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts RelKerikil out/rel-kerikil.mp4",
+    "still": "remotion still src/index.ts RelKerikil out/frame.png --frame=0",
+    "srt": "tsx scripts/export-srt.ts > out/caption.srt"
+  },
+  "dependencies": {
+    "@react-three/fiber": "^9.0.0",
+    "@remotion/cli": "^4.0.0",
+    "@remotion/google-fonts": "^4.0.0",
+    "@remotion/three": "^4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/three": "^0.170.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0"
+  }
+}
