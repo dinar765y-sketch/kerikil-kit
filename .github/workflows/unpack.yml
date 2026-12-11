@@ -1,0 +1,49 @@
+name: Unpack kerikil-kit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack kerikil-kit.zip
+        run: |
+          set -e
+          ls -la
+          test -f kerikil-kit.zip
+          unzip -o kerikil-kit.zip
+          rm -f kerikil-kit.zip
+          if [ ! -d .github ] && [ ! -f package.json ]; then
+            for d in */; do
+              if [ -d "$d.github" ] || [ -f "$d/package.json" ]; then
+                echo "Memindahkan isi $d ke root"
+                shopt -s dotglob
+                mv "$d"* .
+                rmdir "$d" || true
+                break
+              fi
+            done
+          fi
+          ls -la
+          find .github -type f 2>/dev/null || true
+          mkdir -p workflows-copy
+          if [ -d .github/workflows ]; then
+            cp -v .github/workflows/* workflows-copy/ 2>/dev/null || true
+          fi
+          ls -la workflows-copy/ || true
+          git config user.name "dinar765y-sketch"
+          git config user.email "dinar765y-sketch@users.noreply.github.com"
+          git add -A
+          echo "--- staged ---"
+          git status --short
+          git reset -- .github/workflows/ || true
+          git checkout -- .github/workflows/ 2>/dev/null || true
+          echo "--- setelah reset+checkout ---"
+          git status --short
+          git commit -m "Unpack kerikil-kit.zip" || echo "Tidak ada perubahan untuk di-commit"
+          git push
