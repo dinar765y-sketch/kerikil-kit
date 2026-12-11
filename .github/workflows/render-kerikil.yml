@@ -1,18 +1,11 @@
-# Render Kerikil KIT (RelKerikil, Remotion+Three) di GitHub Actions.
-# Cara pakai (web UI):
-#  1) Repo ini dibuat dari kerikil-kit.zip; workflow ini ditambah manual via web UI.
-#  2) Actions > "Render Kerikil KIT chunks" > Run workflow.
-#  3) Pilih mode:
-#       test  -> frame 513-531 (shot amblas, 19 frame, ~2 detik) buat verifikasi
-#                pipeline; artifact: kerikil-test.
-#       full  -> 12 chunk (c01..c12) 0-1844, artifact kerikil-c01..kerikil-c12.
-#       stills -> 6 frame kunci (0, 400, 513, 1000, 1500, 1844) buat cek visual
-#                cepat; artifact: kerikil-stills.
-#  4) Unduh artifact (zip) dari halaman run; tiap chunk berisi PNG frame + manifest.
-# Catatan: JANGAN ubah kode render. Satu-satunya yang boleh diubah adalah input
-# workflow_dispatch di bawah (mode/frames/scale) saat menjalankan run.
-name: Render Kerikil KIT chunks
-run-name: "Render Kerikil ${{ inputs.mode }} (${{ github.run_number }})"
+# Render Kerikil (RelKerikil, 1845 frame @30fps, 1080x1920) di GitHub Actions.
+# Test = frame 513-531 (shot 9: bantalan amblas – shot paling lemah di still lokal).
+# Full = 12 job paralel, 154 frame per chunk. Output JPEG per chunk; stitch lokal
+# + mux vo_final.mp3 (public/audio/narasi.mp3 sudah terpasang di kit).
+# Proyek standalone Remotion + Three.js: komposisi "RelKerikil", gl swangle
+# (TERBUKTI lokal: --gl=angle gagal "Error creating WebGL context", swangle OK).
+# TIDAK ada mining/crypto - render video biasa (Remotion + Three.js).
+name: Render Kerikil
 on:
   workflow_dispatch:
     inputs:
@@ -21,94 +14,97 @@ on:
         required: true
         default: test
         type: choice
-        options: [test, full, stills]
-      frames:
-        description: "Rentang frame khusus (mode test/stills), format start-end"
-        required: false
-        default: "20-20"
-        type: string
+        options: [test, full]
       scale:
-        description: "Skala render (1 = 1920x1080)"
+        description: "Skala render"
         required: false
         default: "1"
-        type: string
+        type: choice
+        options: ["1"]
+permissions:
+  contents: read
 concurrency:
   group: render-kerikil-${{ github.ref }}
   cancel-in-progress: false
-permissions:
-  contents: read
-  actions: read
 jobs:
-  plan:
-    name: plan
+  test:
+    if: inputs.mode == 'test'
+    name: test 513-531 (shot amblas)
     runs-on: ubuntu-24.04
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      frames: ${{ steps.plan.outputs.frames }}
-      artifact: ${{ steps.plan.outputs.artifact }}
-    steps:
-      - name: Plan
-        id: plan
-        run: |
-          set -euo pipefail
-          MODE='${{ inputs.mode }}'
-          FRAMES='${{ inputs.frames }}'
-          case "$MODE" in
-            test)
-              START=513; END=531; ART=kerikil-test
-              MATRIX=$(jq -cn --arg a "$ART" '[{chunk:"test", start:513, end:531, artifact:$a}]')
-              ;;
-            full)
-              MATRIX=$(jq -cn '[{chunk:"c01", start:0, end:153, artifact:"kerikil-c01"}, {chunk:"c02", start:154, end:307, artifact:"kerikil-c02"}, {chunk:"c03", start:308, end:461, artifact:"kerikil-c03"}, {chunk:"c04", start:462, end:615, artifact:"kerikil-c04"}, {chunk:"c05", start:616, end:769, artifact:"kerikil-c05"}, {chunk:"c06", start:770, end:923, artifact:"kerikil-c06"}, {chunk:"c07", start:924, end:1077, artifact:"kerikil-c07"}, {chunk:"c08", start:1078, end:1231, artifact:"kerikil-c08"}, {chunk:"c09", start:1232, end:1385, artifact:"kerikil-c09"}, {chunk:"c10", start:1386, end:1539, artifact:"kerikil-c10"}, {chunk:"c11", start:1540, end:1693, artifact:"kerikil-c11"}, {chunk:"c12", start:1694, end:1844, artifact:"kerikil-c12"}]')
-              ART=kerikil-full
-              ;;
-            stills)
-              MATRIX=$(jq -cn '[{chunk:"s0", start:0, end:0, artifact:"kerikil-stills"}, {chunk:"s400", start:400, end:400, artifact:"kerikil-stills"}, {chunk:"s513", start:513, end:513, artifact:"kerikil-stills"}, {chunk:"s1000", start:1000, end:1000, artifact:"kerikil-stills"}, {chunk:"s1500", start:1500, end:1500, artifact:"kerikil-stills"}, {chunk:"s1844", start:1844, end:1844, artifact:"kerikil-stills"}]')
-              ART=kerikil-stills
-              ;;
-            *)
-              echo "Mode tidak dikenal: $MODE" >&2; exit 1;;
-          esac
-          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
-          echo "frames=$FRAMES" >> "$GITHUB_OUTPUT"
-          echo "artifact=$ART" >> "$GITHUB_OUTPUT"
-          echo "Plan: $MODE -> $MATRIX"
-  render:
-    name: render ${{ matrix.chunk }} (${{ matrix.start }}-${{ matrix.end }})
-    needs: plan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 300
-    strategy:
-      fail-fast: false
-      max-parallel: 12
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    timeout-minutes: 60
+    env:
+      CI: "true"
+      REMOTION_BROWSER: chrome-headless-shell
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
-      - name: Install Chromium (headless shell)
-        run: |
-          sudo apt-get update -y
-          sudo apt-get install -y chromium-browser
-      - name: Install deps
-        run: npm ci
-      - name: Render chunk
-        env:
-          REMOTION_CHROMIUM_FLAGS: "--no-sandbox --disable-gpu --disable-dev-shm-usage"
-          REMOTION_BROWSER_PATH: /usr/bin/chromium-browser
-        run: |
-          set -euo pipefail
-          mkdir -p "out/${{ matrix.chunk }}"
-          npx remotion still --config=remotion.config.ts --image-format=png --jpeg-quality=100 --scale="${{ inputs.scale }}" --frames="${{ matrix.start }}-${{ matrix.end }}" --sequence="${{ matrix.chunk }}-frame" --overwrite RelKerikil "out/${{ matrix.chunk }}"
-          printf '{"composition":"RelKerikil","chunk":"%s","start":%s,"end":%s,"scale":"%s","mode":"%s","run":%s}\n' "${{ matrix.chunk }}" "${{ matrix.start }}" "${{ matrix.end }}" "${{ inputs.scale }}" "${{ inputs.mode }}" "${{ github.run_number }}" > "out/${{ matrix.chunk }}/manifest.json"
-          ls -l "out/${{ matrix.chunk }}"
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/cache@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: out/${{ matrix.chunk }}
+          path: ~/.cache/ms-playwright
+          key: chrome-headless-shell
+      - run: npm ci
+      - run: npx remotion browser ensure chrome-headless-shell
+      - name: Render frame 513-531 (shot amblas)
+        run: node scripts/render-frames-kerikil.mjs --start 513 --end 531 --scale "${{ inputs.scale }}" --out out/test --concurrency 2
+      - name: Daftar output
+        run: |
+          ls -lh out/test
+          echo "jumlah: $(find out/test -type f | wc -l)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kerikil-test
+          path: out/test
+          if-no-files-found: error
+          retention-days: 5
+  full:
+    if: inputs.mode == 'full'
+    name: ${{ matrix.name }} ${{ matrix.start }}-${{ matrix.end }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      CI: "true"
+      REMOTION_BROWSER: chrome-headless-shell
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        include:
+          - { name: c01, start: 0, end: 153 }
+          - { name: c02, start: 154, end: 307 }
+          - { name: c03, start: 308, end: 461 }
+          - { name: c04, start: 462, end: 615 }
+          - { name: c05, start: 616, end: 769 }
+          - { name: c06, start: 770, end: 923 }
+          - { name: c07, start: 924, end: 1077 }
+          - { name: c08, start: 1078, end: 1231 }
+          - { name: c09, start: 1232, end: 1385 }
+          - { name: c10, start: 1386, end: 1539 }
+          - { name: c11, start: 1540, end: 1693 }
+          - { name: c12, start: 1694, end: 1844 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chrome-headless-shell
+      - run: npm ci
+      - run: npx remotion browser ensure chrome-headless-shell
+      - name: Render chunk ${{ matrix.name }} (${{ matrix.start }}-${{ matrix.end }})
+        run: node scripts/render-frames-kerikil.mjs --start ${{ matrix.start }} --end ${{ matrix.end }} --scale "${{ inputs.scale }}" --out out/${{ matrix.name }} --concurrency 4
+      - name: Daftar output
+        run: |
+          ls -lh out/${{ matrix.name }}
+          echo "jumlah: $(find out/${{ matrix.name }} -type f | wc -l)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kerikil-${{ matrix.name }}
+          path: out/${{ matrix.name }}
           if-no-files-found: error
           retention-days: 5
